@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>画像クリーナー</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#141619">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="画像クリーナー">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="./icons/favicon-32.png">
+<meta name="claude:search" content="写真や画像をブラウザ内できれいに補正するツール。AIによる2倍・4倍の高画質化（超解像）、ノイズ除去、シャープ、自動色補正、明るさや色温度の調整、書類の背景を白くする処理ができ、補正前と補正後をスライダーや100%表示で見比べて保存できます。スマホでも画像を上に固定したまま調整できます。暗い作業台風の画面に大きなプレビューと調整パネルが並ぶ、写真補正・画像高画質化アプリです。">
+<style>
+:root{color-scheme:dark;--bg:#141619;--pn:#1c1f23;--ln:#2c3036;--ink:#f1efe9;--mu:#a3a7ad;--ac:#ff5a3c;--st:#0b0c0d}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif;overflow-x:clip}
+button,select{font:inherit;color:inherit}
+claude-header,header{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px max(16px,2vw);border-bottom:1px solid var(--ln);background:var(--bg)}
+h1{font-size:clamp(24px,3vw,32px);line-height:1.05;margin:0 auto 0 0;font-weight:700;letter-spacing:.02em}
+.btn{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--ln);background:var(--pn);cursor:pointer;font-weight:500;white-space:nowrap}
+.btn:hover{border-color:#4a5058}
+.btn[hidden]{display:none}
+.btn.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+.btn.pri:hover{filter:brightness(1.08)}
+.btn:disabled{opacity:.5;cursor:wait}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+body{display:flex;flex-direction:column}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 360px}
+.view{display:flex;flex-direction:column;background:var(--st);min-height:0}
+.stage{flex:1;position:relative;display:grid;place-items:center;padding:16px;min-height:0;overflow:hidden}
+.frame{position:relative;max-width:100%;line-height:0;box-shadow:0 18px 50px #000a}
+.frame canvas{width:100%;height:auto;display:block}
+#after{position:absolute;inset:0;height:100%}
+.bar{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff;pointer-events:none;box-shadow:0 0 0 1px #0004}
+.bar::after{content:"‹ ›";position:absolute;top:50%;left:50%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;background:#fff;box-shadow:0 2px 10px #0008;color:#222;font:700 22px/38px system-ui,sans-serif;text-align:center;white-space:pre}
+.tag{position:absolute;top:10px;font-size:13px;line-height:1;padding:7px 10px;border-radius:99px;background:#000b;color:#fff;pointer-events:none}
+.tag.l{left:10px}.tag.r{right:10px}
+.frame{cursor:ew-resize;touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.frame:has(#cmp:focus-visible){outline:2px solid var(--ac);outline-offset:3px}
+#cmp{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:none}
+button,label,.seg span{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.info{display:flex;flex-wrap:wrap;gap:6px 18px;padding:10px 16px 14px;font-size:13px;color:var(--mu)}
+.info b{color:var(--ink);font-weight:500}
+.drop{position:absolute;inset:12px;border:2px dashed var(--ac);border-radius:16px;background:#141619e6;display:none;place-items:center;font-size:20px;z-index:3}
+.stage.over .drop{display:grid}
+aside{background:var(--pn);border-left:1px solid var(--ln);overflow-y:auto;padding:18px 18px 28px}
+h2{font-size:15px;margin:22px 0 10px;color:var(--mu);font-weight:500}
+aside>h2:first-child{margin-top:0}
+.pre{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pre button{min-height:44px;border-radius:10px;border:1px solid var(--ln);background:var(--bg);cursor:pointer;font-size:15px}
+.pre button.on{border-color:var(--ac);color:#fff;background:#ff5a3c22}
+.row{padding:6px 0}
+.row label{display:flex;justify-content:space-between;gap:8px;font-size:15px}
+.row small{display:block;color:var(--mu);font-size:13px;line-height:1.3}
+output{font-variant-numeric:tabular-nums;color:var(--mu)}
+output.ch{color:var(--ac)}
+input[type=range]{width:100%;height:30px;accent-color:var(--ac);margin:2px 0;cursor:pointer}
+.seg{display:flex;gap:6px;margin-top:6px}
+.seg label{flex:1;position:relative}
+.seg input{position:absolute;opacity:0}
+.seg span{display:grid;place-items:center;min-height:44px;border:1px solid var(--ln);border-radius:10px;cursor:pointer;font-size:15px;background:var(--bg)}
+.seg input:checked+span{border-color:var(--ac);background:#ff5a3c22}
+.seg input:focus-visible+span{outline:2px solid var(--ac);outline-offset:2px}
+.tools{display:flex;gap:8px;margin-top:22px}
+.tools .btn{flex:1;padding:0 8px}
+.note{font-size:13px;color:var(--mu);margin:18px 0 0}
+dialog{background:var(--pn);color:var(--ink);border:1px solid var(--ln);border-radius:16px;padding:18px;max-width:min(92vw,900px)}
+dialog::backdrop{background:#000c}
+dialog img{max-width:100%;max-height:70vh;display:block;margin:12px auto}
+dialog p{margin:0}
+.dact{display:flex;gap:10px;flex-wrap:wrap}.dact .btn{flex:1}
+.vbtn{position:absolute;left:16px;bottom:16px;z-index:2;display:flex;background:#000c;border-radius:99px;padding:3px}
+.vbtn button{min-height:44px;padding:0 16px;border:0;border-radius:99px;background:none;cursor:pointer;font-size:14px;color:#fff}
+.vbtn button.on{background:var(--ac)}
+#mini{position:absolute;right:16px;bottom:16px;z-index:2;width:150px;height:auto;border:2px solid #fff;border-radius:6px;box-shadow:0 4px 14px #000a;cursor:crosshair;display:none;touch-action:none}
+.zoom #mini{display:block}
+.ai{display:none;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;font-size:14px}
+.ai.show{display:flex}
+#aist{flex:1}
+.pg{flex:1 1 100%;height:6px;background:var(--bg);border-radius:3px;overflow:hidden}
+.pg i{display:block;height:100%;width:0;background:var(--ac)}
+#aistop{min-height:36px;padding:0 14px}
+@media(max-width:860px){
+ html,body{height:auto}
+ body{display:block}
+ main{display:block}
+ .stage{flex:none;height:clamp(260px,62vh,760px);padding:10px}
+ aside{border-left:0;border-top:1px solid var(--ln);padding-bottom:max(28px,env(safe-area-inset-bottom))}
+ .info{padding:8px 12px 10px;gap:4px 14px}
+ .vbtn{left:10px;bottom:10px}
+ #mini{right:10px;bottom:10px;width:110px}
+ .tag{top:6px;font-size:13px;padding:6px 9px}
+ .tag.l{left:6px}.tag.r{right:6px}
+ h1{font-size:24px}
+ claude-header .btn{padding:0 14px}
+}
+@media(max-width:480px){
+ claude-header,header{gap:8px;padding:10px 12px}
+ h1{font-size:21px}
+ .lg{display:none}
+}
+/* phones held upright: keep the picture on screen while the controls scroll under it */
+@media(max-width:860px) and (min-height:560px){
+ .view{position:sticky;top:0;z-index:5;box-shadow:0 6px 16px #0008}
+ .stage{height:42vh;height:42svh;min-height:220px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<claude-header>
+ <h1>画像クリーナー</h1>
+ <button class="btn" id="inst" hidden>アプリにする</button>
+ <button class="btn" id="open"><span class="lg">画像を</span>開く</button>
+ <button class="btn pri" id="save">保存<span class="lg">する</span></button>
+</claude-header>
+<input type="file" id="file" accept="image/*" hidden>
+<main>
+ <section class="view">
+  <div class="stage" id="stage">
+   <div class="frame" id="frame">
+    <canvas id="before"></canvas>
+    <canvas id="after"></canvas>
+    <div class="bar" id="bar"></div>
+    <span class="tag l">補正前</span><span class="tag r">補正後</span>
+    <input type="range" id="cmp" min="0" max="100" step="0.1" value="50" aria-label="補正前と補正後の境目">
+   </div>
+   <div class="vbtn"><button id="vfit" class="on">全体</button><button id="vzoom">100%</button></div>
+   <canvas id="mini" tabindex="0" aria-label="表示位置（ドラッグや矢印キーで移動）"></canvas>
+   <div class="drop">ここに画像をドロップ</div>
+  </div>
+  <div class="info"><span id="name">サンプル画像（暗く青かぶり・ざらつきあり）</span><span>元サイズ <b id="size">-</b></span><span>保存サイズ <b id="osize">-</b></span><span>処理 <b id="ms">-</b></span></div>
+ </section>
+ <aside>
+  <h2>AIで高画質化</h2>
+  <div class="seg">
+   <label><input type="radio" name="up" id="up0" value="0" checked><span>オフ</span></label>
+   <label><input type="radio" name="up" id="up2" value="2"><span>2倍</span></label>
+   <label><input type="radio" name="up" id="up4" value="4"><span>4倍</span></label>
+  </div>
+  <div class="seg" id="mdls">
+   <label><input type="radio" name="mdl" id="m-slim" value="slim" checked><span>標準</span></label>
+   <label><input type="radio" name="mdl" id="m-medium" value="medium"><span>高画質</span></label>
+   <label><input type="radio" name="mdl" id="m-thick" value="thick"><span>最高画質</span></label>
+  </div>
+  <div class="row"><small id="mnote">速い。ふだん使いに</small></div>
+  <div class="ai" id="aibox"><span id="aist"></span><button class="btn" id="aistop">中止</button><div class="pg"><i id="aipg"></i></div></div>
+  <div class="row"><small>AIが細部を補いながら拡大します。違いは画像左下の「100%」で確かめられます。</small></div>
+  <h2>おまかせ</h2>
+  <div class="pre" id="pre"></div>
+  <div id="ctl"></div>
+  <h2>保存形式</h2>
+  <div class="seg">
+   <label><input type="radio" name="fmt" id="fjpg" value="jpg" checked><span>JPEG</span></label>
+   <label><input type="radio" name="fmt" id="fpng" value="png"><span>PNG</span></label>
+   <label><input type="radio" name="fmt" id="fwebp" value="webp"><span>WebP</span></label>
+  </div>
+  <div class="tools">
+   <button class="btn" id="undo" title="Ctrl+Z">元に戻す</button>
+   <button class="btn" id="redo" title="Ctrl+Shift+Z">やり直す</button>
+   <button class="btn" id="reset">リセット</button>
+  </div>
+  <p class="note">スライダーはダブルクリックで初期値に戻ります。画像を貼り付け（Ctrl+V）やドロップでも開けます。画像はこの端末の中だけで処理され、どこにも送信されません。</p>
+  <p class="note" id="offl"></p>
+  <p class="note">AIモデル：ESRGAN Slim・Medium・Thick（<a href="https://github.com/thekevinscott/UpscalerJS" style="color:inherit">UpscalerJS</a>、© Kevin Scott、MIT License）。TensorFlow.js で動かしています。</p>
+ </aside>
+</main>
+<dialog id="dlg">
+ <p id="dtxt">画像を長押し、または右クリックして保存してください。</p>
+ <img id="dimg" alt="補正後の画像">
+ <div class="dact"><button class="btn pri" id="dshare" hidden>写真に保存・共有</button><button class="btn" id="dclose">閉じる</button></div>
+</dialog>
+<script>
+{
+const $=i=>document.getElementById(i);
+const SL=[
+ ['きれいにする',[
+  ['auto','自動補正',0,100,'色かぶりと明暗の幅を整える'],
+  ['denoise','ノイズ除去',0,100,'ざらつきと色ノイズを消す'],
+  ['sharpen','シャープ',0,100,'輪郭をくっきりさせる']]],
+ ['調整',[
+  ['bright','明るさ',-100,100],
+  ['contrast','コントラスト',-100,100],
+  ['shadow','暗い部分を明るく',0,100],
+  ['vibrance','鮮やかさ',-100,100],
+  ['warmth','色温度',-100,100,'左で青く、右で暖かく']]],
+ ['書類・スキャン',[
+  ['paper','背景を白く',0,100,'影やムラを消して紙を白くする']]]
+];
+const KEYS=SL.flatMap(g=>g[1].map(r=>r[0]));
+const D=Object.fromEntries(KEYS.map(k=>[k,0]));
+const PRE=[
+ ['おまかせ',{auto:100,denoise:50,sharpen:40,vibrance:20,shadow:20}],
+ ['人物',{auto:80,denoise:55,sharpen:20,warmth:10,shadow:25,vibrance:10}],
+ ['風景',{auto:100,denoise:20,sharpen:55,vibrance:40,contrast:15}],
+ ['夜景・暗所',{auto:70,denoise:80,sharpen:25,bright:20,shadow:45}],
+ ['書類',{paper:100,contrast:25,sharpen:40,vibrance:-100,denoise:20}],
+ ['なし',{}]
+];
+let s={...D},up=0,mdl='slim',fmt='jpg',zoom=false,cx=.5,cy=.5;
+let hist=[{...s}],hi=0;
+
+$('ctl').innerHTML=SL.map(([g,rows])=>`<h2>${g}</h2>`+rows.map(([k,n,a,b,h])=>
+ `<div class="row"><label for="s-${k}">${n}<output id="o-${k}">0</output></label>${h?`<small>${h}</small>`:''}<input type="range" id="s-${k}" min="${a}" max="${b}" step="1" value="0"></div>`).join('')).join('');
+$('pre').innerHTML=PRE.map((p,i)=>`<button id="p-${i}">${p[0]}</button>`).join('');
+
+function sync(){
+ for(const k of KEYS){$('s-'+k).value=s[k];const o=$('o-'+k);o.textContent=s[k]>0&&D[k]===0&&$('s-'+k).min<0?'+'+s[k]:s[k];o.classList.toggle('ch',s[k]!==D[k])}
+ PRE.forEach((p,i)=>$('p-'+i).classList.toggle('on',KEYS.every(k=>s[k]===((p[1][k])??0))));
+ $('undo').disabled=hi<=0;$('redo').disabled=hi>=hist.length-1;
+ $('up'+up).checked=true;$('f'+fmt).checked=true;$('m-'+mdl).checked=true;$('mnote').textContent=MODELS[mdl].note+(MOB&&mdl==='thick'?'。スマホでは数分かかったり、途中で止まったりすることがあります':'');
+ osize();
+}
+function push(){hist=hist.slice(0,hi+1);hist.push({...s});hi=hist.length-1;sync()}
+
+/* ---------- image processing ---------- */
+function boxH(a,d,w,h,r){const iv=1/(2*r+1),m=w-1;for(let y=0;y<h;y++){const o=y*w;let c=a[o]*(r+1);for(let i=1;i<r;i++)c+=a[o+(i<m?i:m)];for(let x=0;x<w;x++){const j=x+r;c+=a[o+(j<m?j:m)];d[o+x]=c*iv;const q=x-r;c-=a[o+(q>0?q:0)]}}}
+function boxV(a,d,w,h,r){const iv=1/(2*r+1),m=h-1;for(let x=0;x<w;x++){let c=a[x]*(r+1);for(let i=1;i<r;i++)c+=a[(i<m?i:m)*w+x];for(let y=0;y<h;y++){const j=y+r;c+=a[(j<m?j:m)*w+x];d[y*w+x]=c*iv;const q=y-r;c-=a[(q>0?q:0)*w+x]}}}
+function blur(a,w,h,r){r=Math.max(1,Math.round(r));const t=new Float32Array(a.length),u=new Float32Array(a.length);boxH(a,t,w,h,r);boxV(t,u,w,h,r);boxH(u,t,w,h,r);boxV(t,u,w,h,r);boxH(u,t,w,h,r);boxV(t,u,w,h,r);return u}
+function pct(a,lo,hi){const H=new Uint32Array(1024),n=a.length,st=Math.max(1,n>>18|0);let c=0;for(let i=0;i<n;i+=st){let v=a[i]*1023|0;H[v<0?0:v>1023?1023:v]++;c++}let A=0,l=0,hh=1;for(let i=0;i<1024;i++){A+=H[i];if(A<=c*lo)l=i/1023;if(A<c*hi)hh=(i+1)/1023}return[l,hh]}
+
+function noise(Y,W,H,r){const y1=blur(Y,W,H,r||1),n=Y.length;let e=0,c=0;for(let i=0;i<n;i+=5){e+=Math.abs(Y[i]-y1[i]);c++}return e/c*1.4}
+// clamp each pixel into the range of its 8 neighbours: removes isolated specks, keeps edges
+function despeckle(c,W,H){const s=c.slice();for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;let lo=9,hi=-9;
+ for(const j of[i-W-1,i-W,i-W+1,i-1,i+1,i+W-1,i+W,i+W+1]){const v=s[j];if(v<lo)lo=v;if(v>hi)hi=v}
+ c[i]=s[i]<lo?lo:s[i]>hi?hi:s[i]}}
+function rgb(img){const n=img.width*img.height,d=img.data,R=new Float32Array(n),G=new Float32Array(n),B=new Float32Array(n),Y=new Float32Array(n);
+ for(let i=0,j=0;i<n;i++,j+=4){R[i]=d[j]/255;G[i]=d[j+1]/255;B[i]=d[j+2]/255;Y[i]=.299*R[i]+.587*G[i]+.114*B[i]}return{R,G,B,Y,n}}
+// auto-level settings for the whole image (a crop must use the whole image's, not its own)
+function levels({R,G,B,Y,n}){
+ const L=[R,G,B].map(c=>pct(c,.004,.996)),[yl,yh]=pct(Y,.004,.996);
+ // mix per-channel (color cast) with luminance stretch, cap stretch gain
+ const lv=L.map(([l,h])=>{l=.7*l+.3*yl;h=.7*h+.3*yh;const g=Math.min(3,1/Math.max(.05,h-l));return[l,g]});
+ let m=0,cnt=0;for(let i=0;i<n;i+=7){m+=Math.min(1,Math.max(0,(Y[i]-yl)/Math.max(.05,yh-yl)));cnt++}m/=cnt;
+ return{lv,gm:Math.min(1.35,Math.max(.7,Math.log(.46)/Math.log(Math.min(.95,Math.max(.05,m)))))};
+}
+function proc(img,W,H,p,k,o={}){
+ const{R,G,B,Y,n}=rgb(img),d=img.data,lum=()=>{for(let i=0;i<n;i++)Y[i]=.299*R[i]+.587*G[i]+.114*B[i]};
+ // auto levels + white balance
+ if(p.auto>0){
+  const a=p.auto/100,{lv,gm}=o.lev||levels({R,G,B,Y,n});
+  const g=1+(gm-1)*a;
+  [R,G,B].forEach((c,ci)=>{const[l,gg]=lv[ci];for(let i=0;i<n;i++){let v=(c[i]-l)*gg;v=v<0?0:v>1?1:v;v=Math.pow(v,1/g);c[i]+=(v-c[i])*a}});
+ }
+ // paper whitening
+ if(p.paper>0){
+  const a=p.paper/100;lum();
+  const bg=blur(Y,W,H,(o.full||Math.max(W,H))/45);
+  for(const c of[R,G,B])for(let i=0;i<n;i++){const v=Math.min(1,c[i]/Math.max(.08,bg[i])*.98);c[i]+=(v-c[i])*a}
+ }
+ // denoise: edge-aware luma smoothing + chroma blur
+ if(p.denoise>0){
+  const a=p.denoise/100;
+  if(k<1.5)for(const c of[R,G,B])despeckle(c,W,H);
+  lum();
+  const Cb=new Float32Array(n),Cr=new Float32Array(n);
+  for(let i=0;i<n;i++){Cb[i]=B[i]-Y[i];Cr[i]=R[i]-Y[i]}
+  // estimate noise from fine detail, so the edge threshold follows the image
+  const e=o.est&&o.est.dn!=null?o.est.dn:noise(Y,W,H,k);if(o.est)o.est.dn=e;
+  const yb=blur(Y,W,H,(1+a*3)*k),t=Math.max(.01,e*(1.5+a*3)),t2=1/(2*t*t),mx=Math.min(1,.5+a*1.5);
+  for(let i=0;i<n;i++){const df=yb[i]-Y[i];Y[i]+=df*Math.exp(-df*df*t2)*mx}
+  const cr=(1+a*5)*k,cbb=blur(Cb,W,H,cr),crb=blur(Cr,W,H,cr),cm=Math.min(1,a*1.6);
+  for(let i=0;i<n;i++){const b=Cb[i]+(cbb[i]-Cb[i])*cm,r=Cr[i]+(crb[i]-Cr[i])*cm;R[i]=Y[i]+r;B[i]=Y[i]+b;G[i]=(Y[i]-.299*R[i]-.114*B[i])/.587}
+ }
+ // tone & color
+ const br=p.bright/100,ct=p.contrast/100,sh=p.shadow/100,vb=p.vibrance/100,wm=p.warmth/100;
+ if(br||ct||sh||vb||wm){
+  const ge=Math.pow(2,-br*1.1),cf=ct>=0?1+ct*1.2:1+ct*.8,rw=1+wm*.12,bw=1-wm*.12,gw=1+wm*.02;
+  for(let i=0;i<n;i++){
+   let r=R[i]*rw,g=G[i]*gw,b=B[i]*bw;
+   if(br){r=r>0?Math.pow(r,ge):r;g=g>0?Math.pow(g,ge):g;b=b>0?Math.pow(b,ge):b}
+   if(sh){const y=.299*r+.587*g+.114*b,q=1-Math.min(1,Math.max(0,y)),f=sh*.6*q*q*q;r+=f*(1-r);g+=f*(1-g);b+=f*(1-b)}
+   if(ct){r=(r-.5)*cf+.5;g=(g-.5)*cf+.5;b=(b-.5)*cf+.5}
+   if(vb){const y=.299*r+.587*g+.114*b,mxc=Math.max(r,g,b),mnc=Math.min(r,g,b),sat=mxc-mnc;const f=vb>0?1+vb*(1-Math.min(1,sat*1.5))*1.2:1+vb;r=y+(r-y)*f;g=y+(g-y)*f;b=y+(b-y)*f}
+   R[i]=r;G[i]=g;B[i]=b;
+  }
+ }
+ // sharpen: unsharp mask on luma with threshold
+ if(p.sharpen>0){
+  const a=p.sharpen/100*1.8;lum();
+  const yb=blur(Y,W,H,Math.max(1,k)),th=Math.max(.004,(o.est&&o.est.sh!=null?o.est.sh:(o.est?o.est.sh=noise(Y,W,H,k):noise(Y,W,H,k)))*1.2);
+  for(let i=0;i<n;i++){let df=Y[i]-yb[i];const ad=Math.abs(df);if(ad<th)continue;df=(df>0?ad-th:th-ad)*a;R[i]+=df;G[i]+=df;B[i]+=df}
+ }
+ const out=new ImageData(W,H),od=out.data;
+ for(let i=0,j=0;i<n;i++,j+=4){od[j]=R[i]*255+.5;od[j+1]=G[i]*255+.5;od[j+2]=B[i]*255+.5;od[j+3]=d[j+3]}
+ return out;
+}
+
+// process a whole canvas at W×H in horizontal strips, so memory stays small on phones
+function procCanvas(sc,W,H,p,k,o={}){
+ const out=document.createElement('canvas');out.width=W;out.height=H;const ox=out.getContext('2d');
+ const full=Math.max(W,H),fx=sc.width/W,fy=sc.height/H,est={};
+ const r=Math.max(1,k,p.paper>0?full/45:0,p.denoise>0?(1+p.denoise/100*5)*k:0),pad=Math.ceil(3*r)+8;
+ const tmp=document.createElement('canvas'),tx=tmp.getContext('2d',{willReadFrequently:true});
+ const grab=(x,y,w,h)=>{tmp.width=w;tmp.height=h;tx.imageSmoothingQuality='high';tx.drawImage(sc,x*fx,y*fy,w*fx,h*fy,0,0,w,h);return tx.getImageData(0,0,w,h)};
+ // strips in order from the middle outwards: the middle strip measures the noise, the rest reuse it
+ const SH=Math.max(32,Math.floor(1.5e6/W)),ys=[];
+ for(let y=0;y<H;y+=SH)ys.push(y);
+ const mid=Math.min(ys.length-1,Math.floor(H/2/SH));ys.unshift(...ys.splice(mid,1));
+ for(const y of ys){
+  const y0=Math.max(0,y-pad),y1=Math.min(H,y+SH+pad),hh=Math.min(SH,H-y);
+  ox.putImageData(proc(grab(0,y0,W,y1-y0),W,y1-y0,p,k,{...o,full,est}),0,y0,0,y-y0,W,hh);
+ }
+ return out;
+}
+
+/* ---------- source & preview ---------- */
+// orig: the opened image; src: what filters start from (orig, or the AI result)
+const orig=document.createElement('canvas'),ox=orig.getContext('2d');
+let src=orig,sid=0;
+const bc=$('before'),ac=$('after'),bx=bc.getContext('2d',{willReadFrequently:true}),ax=ac.getContext('2d');
+let pv=null,pk=1,pkey='',zr=[0,0,1,1];
+const ks=()=>src.width/orig.width;
+// phones (iOS above all) cap canvas size and memory far below desktops
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
+const MOB=IOS||/Android|Mobi/.test(navigator.userAgent);
+const MAXPX=MOB?12e6:36e6,MAXSIDE=MOB?4096:6000,AIOUT=MOB?6e6:9.4e6;
+function maxOut(){return Math.min(1,Math.sqrt(MAXPX/(src.width*src.height)))}
+function osize(){if(!src.width)return;const f=maxOut();$('osize').textContent=`${Math.round(src.width*f)}×${Math.round(src.height*f)}`}
+function setSrc(img,name){
+ const w=img.width,h=img.height,f=Math.min(1,MAXSIDE/Math.max(w,h),Math.sqrt(MAXPX/(w*h)));
+ orig.width=Math.round(w*f);orig.height=Math.round(h*f);
+ ox.drawImage(img,0,0,orig.width,orig.height);
+ src=orig;sid++;ai.cache={};
+ $('name').textContent=name;$('size').textContent=`${w}×${h}`;
+ if(up)runAI(up);else{layout();osize()}
+}
+function layout(){
+ if(!orig.width)return;
+ const st=$('stage'),cw=Math.max(60,st.clientWidth-32),ch=Math.max(60,st.clientHeight-32),W=src.width,H=src.height;
+ let pw,ph,dw,key,draw;
+ if(zoom){
+  // 1 pixel of the result = 1 CSS pixel
+  pw=Math.round(Math.min(cw,W));ph=Math.round(Math.min(ch,H));dw=pw;
+  const x0=Math.round(Math.min(W-pw,Math.max(0,cx*W-pw/2))),y0=Math.round(Math.min(H-ph,Math.max(0,cy*H-ph/2)));
+  zr=[x0/W,y0/H,pw/W,ph/H];key=`z${sid},${pw},${ph},${x0},${y0}`;
+  draw=()=>{const r=orig.width/W;bx.drawImage(orig,x0*r,y0*r,pw*r,ph*r,0,0,pw,ph);pv=src.getContext('2d').getImageData(x0,y0,pw,ph);pk=ks()};
+ }else{
+  const f=Math.min(cw/W,ch/H,1);dw=Math.max(1,W*f);
+  const dpr=Math.min(2,devicePixelRatio||1);pw=Math.round(Math.min(W,dw*dpr,1800));ph=Math.max(1,Math.round(pw*H/W));
+  zr=[0,0,1,1];key=`f${sid},${pw},${ph}`;
+  draw=()=>{bx.drawImage(src,0,0,pw,ph);pv=bx.getImageData(0,0,pw,ph);bx.clearRect(0,0,pw,ph);bx.drawImage(orig,0,0,pw,ph);pk=pw/orig.width};
+ }
+ $('frame').style.width=dw+'px';
+ mini();
+ if(key===pkey)return;pkey=key;
+ for(const c of[bc,ac]){c.width=pw;c.height=ph}
+ bx.imageSmoothingQuality='high';draw();render();
+}
+function mini(){
+ if(!zoom)return;
+ const m=$('mini'),x=m.getContext('2d'),w=300,h=Math.round(300*orig.height/orig.width);
+ if(m.width!==w||m.height!==h){m.width=w;m.height=h}
+ x.imageSmoothingQuality='high';x.drawImage(orig,0,0,w,h);
+ x.fillStyle='#0008';x.fillRect(0,0,w,h);
+ const[a,b,c,d]=zr;x.drawImage(orig,a*orig.width,b*orig.height,c*orig.width,d*orig.height,a*w,b*h,c*w,d*h);
+ x.strokeStyle='#ff5a3c';x.lineWidth=4;x.strokeRect(a*w+2,b*h+2,c*w-4,d*h-4);
+}
+
+/* ---------- AI super-resolution (ESRGAN models from UpscalerJS, run in this browser) ---------- */
+const TF='./lib/tf.min.js';
+// range: pixel scale the model expects (RDN models take 0-255, RRDN 0-1); output size is capped by AIOUT
+const MODELS={
+ slim:{name:'標準',note:'速い。ふだん使いに',range:255},
+ medium:{name:'高画質',note:'細部がより自然。標準の2倍ほど時間がかかります',range:255},
+ thick:{name:'最高画質',note:'いちばん精細。初回に約40MBを読み込み、標準の5〜10倍ほど時間がかかります',range:1,mb:40}
+};
+const ai={cache:{},models:{},run:0,busy:false,tf:null};
+function aiUI(show,text,p){$('aibox').classList.toggle('show',show);if(text!=null)$('aist').textContent=text;if(p!=null)$('aipg').style.width=p*100+'%';$('aistop').hidden=!ai.busy}
+function loadTF(){return ai.tf||(ai.tf=new Promise((res,rej)=>{if(window.tf)return res(window.tf);const sc=document.createElement('script');sc.src=TF;sc.onload=()=>res(window.tf);sc.onerror=()=>{ai.tf=null;rej(new Error('TensorFlow.js を読み込めませんでした'))};document.head.appendChild(sc)}))}
+// the RRDN (thick) models use two custom layers
+function registerLayers(tf){
+ const one=x=>Array.isArray(x)?x[0]:x;
+ class MultiplyBeta extends tf.layers.Layer{constructor(c){super(c||{});this.beta=.2}call(x){return tf.mul(one(x),this.beta)}static get className(){return'MultiplyBeta'}}
+ tf.serialization.registerClass(MultiplyBeta);
+ for(const n of[2,4]){
+  class PS extends tf.layers.Layer{constructor(c){super(c||{});this.scale=n}computeOutputShape(s){return[s[0],s[1],s[2],3]}call(x){return tf.depthToSpace(one(x),n,'NHWC')}static get className(){return'PixelShuffle'+n+'x'}}
+  tf.serialization.registerClass(PS);
+ }
+}
+// fetch JSON, reporting bytes as they arrive
+async function getJSON(url,onBytes){
+ const r=await fetch(url);if(!r.ok)throw new Error('model '+url+' '+r.status);
+ if(!r.body)return r.json();
+ const rd=r.body.getReader(),ch=[];let n=0;
+ for(;;){const{done,value}=await rd.read();if(done)break;ch.push(value);n+=value.length;onBytes(value.length)}
+ const u=new Uint8Array(n);let o=0;for(const c of ch){u.set(c,o);o+=c.length}
+ return JSON.parse(new TextDecoder().decode(u));
+}
+// a model is a JSON file (topology, weight specs, base64 weights); large ones keep the weights in parts
+async function loadModel(tf,m,f,run){
+ let got=0;const name=MODELS[m].name,mb=MODELS[m].mb;
+ const tick=b=>{got+=b;if(run!==ai.run)return;const g=(got/1048576).toFixed(1);aiUI(true,name+'モデルを読み込み中… '+g+(mb?' / 約'+mb+'MB':'MB'),mb?Math.min(1,got/1048576/mb):null)};
+ const j=await getJSON('./models/esrgan-'+m+'-x'+f+'.json',tick);
+ const parts=j.parts?await Promise.all(j.parts.map(p=>getJSON('./models/'+p,tick).then(x=>x.d))):[j.weightData];
+ const len=parts.reduce((n,p)=>n+p.length/4*3-(p.endsWith('==')?2:p.endsWith('=')?1:0),0),u=new Uint8Array(len);let at=0;
+ for(let i=0;i<parts.length;i++){const b=atob(parts[i]);for(let c=0;c<b.length;c++)u[at++]=b.charCodeAt(c);parts[i]=null}
+ const lm=await tf.loadLayersModel(tf.io.fromMemory({modelTopology:j.modelTopology,weightSpecs:j.weightSpecs,weightData:u.buffer}));setTimeout(offStat,2000);return lm;
+}
+const secs=s=>s<60?Math.round(s)+'秒':Math.floor(s/60)+'分'+String(Math.round(s%60)).padStart(2,'0')+'秒';
+async function runAI(f){
+ const run=++ai.run,m=mdl,M=MODELS[m],key=m+f;
+ if(!f){ai.busy=false;src=orig;sid++;aiUI(false);layout();osize();return}
+ if(ai.cache[key]){ai.busy=false;src=ai.cache[key];sid++;aiUI(true,`${M.name}モデルで${f}倍に拡大済み`,1);layout();osize();return}
+ ai.busy=true;aiUI(true,'AIを準備中…',0);
+ try{
+  const tf=await loadTF();
+  if(!ai.ready){try{await tf.setBackend('webgl')}catch(e){}await tf.ready();registerLayers(tf);ai.ready=true}
+  if(MOB)for(const x in ai.models)if(x!==key){ai.models[x].dispose();delete ai.models[x]}
+  const model=ai.models[key]||(ai.models[key]=await loadModel(tf,m,f,run));
+  if(run!==ai.run)return;
+  const t0=performance.now();
+  // keep the result within ~9 megapixels
+  const sc=Math.min(1,Math.sqrt(AIOUT/(f*f)/(orig.width*orig.height)));
+  const iw=Math.round(orig.width*sc),ih=Math.round(orig.height*sc);
+  // light edge-aware denoise first, so the AI doesn't sharpen grain into texture
+  const inp=procCanvas(orig,iw,ih,{...D,denoise:50},1),ix=inp.getContext('2d',{willReadFrequently:true});
+  const out=document.createElement('canvas');out.width=iw*f;out.height=ih*f;const oc=out.getContext('2d');
+  const T=128,P=12,nx=Math.ceil(iw/T),ny=Math.ceil(ih/T),tot=nx*ny,k=M.range===255?1:1/255;let done=0;
+  for(let ty=0;ty<ny;ty++)for(let tx=0;tx<nx;tx++){
+   if(run!==ai.run)return;
+   const x0=tx*T,y0=ty*T,tw=Math.min(T,iw-x0),th=Math.min(T,ih-y0);
+   const px0=Math.max(0,x0-P),py0=Math.max(0,y0-P),px1=Math.min(iw,x0+tw+P),py1=Math.min(ih,y0+th+P);
+   const id=ix.getImageData(px0,py0,px1-px0,py1-py0);
+   const t=tf.tidy(()=>model.predict(tf.browser.fromPixels(id).toFloat().mul(k).expandDims(0)).squeeze().slice([(y0-py0)*f,(x0-px0)*f,0],[th*f,tw*f,3]).div(255*k).clipByValue(0,1));
+   const px=await tf.browser.toPixels(t);t.dispose();
+   oc.putImageData(new ImageData(px,tw*f,th*f),x0*f,y0*f);
+   done++;const el=(performance.now()-t0)/1000;
+   aiUI(true,`${M.name}モデルで${f}倍に拡大中… ${Math.round(done/tot*100)}%`+(done>1&&el>3?`（残り約${secs(el/done*(tot-done))}）`:''),done/tot);
+  }
+  if(MOB)ai.cache={};
+  ai.cache[key]=out;src=out;sid++;
+  aiUI(true,`${M.name}モデルで${f}倍に拡大しました（${secs((performance.now()-t0)/1000)}）`+(sc<1?`。大きい画像のため ${iw}×${ih} に縮小してから処理しました`:''),1);
+ }catch(e){
+  if(run!==ai.run)return;
+  console.error(e);
+  const mm=Math.min(f,Math.sqrt(MAXPX/(orig.width*orig.height))),out=document.createElement('canvas');
+  out.width=Math.round(orig.width*mm);out.height=Math.round(orig.height*mm);
+  const x=out.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(orig,0,0,out.width,out.height);
+  src=out;sid++;
+  aiUI(true,/^Error: model /.test(String(e))||/fetch/i.test(String(e))?(navigator.onLine?'AIモデルを読み込めなかったため、通常の方法で拡大しました':'オフラインで、このモデルはまだ端末に保存されていないため、通常の方法で拡大しました'):'この環境ではAIを使えなかったため、通常の方法で拡大しました',1);
+ }finally{if(run===ai.run){ai.busy=false;$('aistop').hidden=true;layout();osize()}}
+}
+let q=false;
+let levc=null;
+function lev(){
+ if(levc&&levc.sid===sid)return levc.v;
+ const f=Math.min(1,600/Math.max(src.width,src.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(src.width*f));c.height=Math.max(1,Math.round(src.height*f));
+ const x=c.getContext('2d');x.drawImage(src,0,0,c.width,c.height);
+ levc={sid,v:levels(rgb(x.getImageData(0,0,c.width,c.height)))};return levc.v;
+}
+function render(){if(q)return;q=true;requestAnimationFrame(()=>{q=false;if(!pv)return;const t=performance.now();
+ ax.putImageData(proc(pv,pv.width,pv.height,s,pk,{lev:lev(),full:zoom?Math.max(src.width,src.height):Math.max(pv.width,pv.height)}),0,0);$('ms').textContent=Math.round(performance.now()-t)+' ms'})}
+function cmp(){const v=$('cmp').value;ac.style.clipPath=`inset(0 0 0 ${v}%)`;$('bar').style.left=v+'%'}
+
+/* sample: a lake at dusk, then degraded (blue cast, flat, dark, noisy) */
+function sample(){
+ const W=1400,H=930,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+ let g=x.createLinearGradient(0,0,0,H*.55);g.addColorStop(0,'#5b86b8');g.addColorStop(.6,'#f2b880');g.addColorStop(1,'#ffd9a0');x.fillStyle=g;x.fillRect(0,0,W,H);
+ g=x.createRadialGradient(W*.68,H*.42,0,W*.68,H*.42,260);g.addColorStop(0,'#fff6d8');g.addColorStop(.18,'#ffe2a0');g.addColorStop(1,'#ffd09000');x.fillStyle=g;x.fillRect(0,0,W,H);
+ x.fillStyle='#fff3d0';x.beginPath();x.arc(W*.68,H*.42,46,0,7);x.fill();
+ const mt=(pts,col,base)=>{x.fillStyle=col;x.beginPath();x.moveTo(0,base);pts.forEach(([px,py],i)=>{const[nx,ny]=pts[i+1]||[1,base/H];x.quadraticCurveTo(px*W,py*H,(px+nx)/2*W,(py+ny)/2*H)});x.lineTo(W,base);x.closePath();x.fill()};
+ mt([[0,.36],[.12,.26],[.24,.34],[.38,.22],[.52,.38],[.62,.3],[.78,.36],[.9,.27],[1,.33]],'#8e8fb0',H*.56);
+ mt([[0,.44],[.1,.38],[.22,.46],[.34,.36],[.46,.48],[.6,.42],[.74,.5],[.86,.4],[1,.46]],'#5d607f',H*.56);
+ mt([[0,.5],[.15,.47],[.3,.53],[.45,.49],[.6,.54],[.75,.5],[.9,.53],[1,.5]],'#33384a',H*.56);
+ g=x.createLinearGradient(0,H*.56,0,H);g.addColorStop(0,'#e8b48a');g.addColorStop(.35,'#7a7f9a');g.addColorStop(1,'#2a3042');x.fillStyle=g;x.fillRect(0,H*.56,W,H*.44);
+ x.globalAlpha=.55;x.fillStyle='#fff1c8';for(let i=0;i<26;i++){const y=H*.58+i*13,w=60+i*9-Math.random()*30;x.fillRect(W*.68-w/2,y,w,3)}x.globalAlpha=1;
+ x.fillStyle='#1d2230';x.beginPath();x.moveTo(0,H*.62);x.quadraticCurveTo(W*.2,H*.6,W*.36,H*.7);x.quadraticCurveTo(W*.42,H*.8,W*.3,H);x.lineTo(0,H);x.fill();
+ const tree=(tx,ty,s)=>{x.fillStyle='#141a24';for(let i=0;i<5;i++){const w=(5-i)*9*s,y=ty-i*15*s;x.beginPath();x.moveTo(tx-w,y);x.lineTo(tx,y-30*s);x.lineTo(tx+w,y);x.fill()}x.fillRect(tx-3*s,ty,6*s,14*s)};
+ [[60,600,1.6],[140,640,2.1],[230,620,1.4],[300,690,1.8],[40,760,2.4]].forEach(t=>tree(...t));
+ x.fillStyle='#3b2a26';x.fillRect(W*.17,H*.67,120,70);x.fillStyle='#5a3a30';x.beginPath();x.moveTo(W*.17-14,H*.67);x.lineTo(W*.17+60,H*.6);x.lineTo(W*.17+134,H*.67);x.fill();
+ x.fillStyle='#ffcf7a';x.fillRect(W*.17+22,H*.67+22,22,20);x.fillRect(W*.17+74,H*.67+22,22,20);
+ x.strokeStyle='#4b3a30';x.lineWidth=5;x.beginPath();x.moveTo(W*.31,H*.76);x.lineTo(W*.52,H*.74);x.stroke();
+ for(let i=0;i<7;i++){x.fillStyle='#2b2f3c';x.fillRect(W*(.33+i*.028),H*.745,4,34)}
+ const im=x.getImageData(0,0,W,H),d=im.data;
+ for(let i=0;i<d.length;i+=4){
+  const nl=(Math.random()+Math.random()+Math.random()-1.5)*34,nc=(Math.random()-.5)*26;
+  let r=d[i]*.66+18,gg=d[i+1]*.7+24,b=d[i+2]*.74+44;
+  d[i]=r*.86+nl+nc;d[i+1]=gg*.86+nl;d[i+2]=b*.86+nl-nc;
+ }
+ x.putImageData(im,0,0);return c;
+}
+
+/* ---------- load ---------- */
+async function loadFile(f){
+ if(!f||!/^image\//.test(f.type))return;
+ try{const b=await createImageBitmap(f,{imageOrientation:'from-image'});pv=null;setSrc(b,f.name||'貼り付けた画像');b.close?.()}
+ catch(e){const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{pv=null;setSrc(im,f.name||'画像');URL.revokeObjectURL(u)};im.onerror=()=>{$('name').textContent='この画像は開けませんでした';URL.revokeObjectURL(u)};im.src=u}
+}
+$('open').onclick=()=>$('file').click();
+$('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''};
+const st=$('stage');
+st.addEventListener('dragover',e=>{e.preventDefault();st.classList.add('over')});
+st.addEventListener('dragleave',e=>{if(e.target===st||!st.contains(e.relatedTarget))st.classList.remove('over')});
+st.addEventListener('drop',e=>{e.preventDefault();st.classList.remove('over');loadFile(e.dataTransfer.files[0])});
+addEventListener('paste',e=>{const it=[...(e.clipboardData?.items||[])].find(i=>i.type.startsWith('image/'));if(it)loadFile(it.getAsFile())});
+
+/* ---------- controls ---------- */
+for(const k of KEYS){const el=$('s-'+k);
+ el.addEventListener('input',()=>{s[k]=+el.value;sync();render()});
+ el.addEventListener('change',push);
+ el.addEventListener('dblclick',()=>{s[k]=D[k];push();render()});
+}
+PRE.forEach((p,i)=>$('p-'+i).onclick=()=>{s={...D,...p[1]};push();render()});
+$('reset').onclick=()=>{s={...D};push();render()};
+const undo=()=>{if(hi>0){s={...hist[--hi]};sync();render()}},redo=()=>{if(hi<hist.length-1){s={...hist[++hi]};sync();render()}};
+$('undo').onclick=undo;$('redo').onclick=redo;
+addEventListener('keydown',e=>{const a=document.activeElement;if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!(a?.tagName==='TEXTAREA'||a?.tagName==='INPUT'&&!/range|radio/.test(a.type))){e.preventDefault();e.shiftKey?redo():undo()}});
+document.querySelectorAll('input[name=up]').forEach(r=>r.onchange=()=>{up=+r.value;sync();runAI(up)});
+document.querySelectorAll('input[name=mdl]').forEach(r=>r.onchange=()=>{mdl=r.value;sync();if(up)runAI(up)});
+$('aistop').onclick=()=>{up=0;sync();runAI(0)};
+const view=z=>{zoom=z;$('stage').classList.toggle('zoom',z);$('vfit').classList.toggle('on',!z);$('vzoom').classList.toggle('on',z);layout()};
+$('vfit').onclick=()=>view(false);$('vzoom').onclick=()=>view(true);
+const mm=$('mini'),pan=e=>{const r=mm.getBoundingClientRect();cx=Math.min(1,Math.max(0,(e.clientX-r.left)/r.width));cy=Math.min(1,Math.max(0,(e.clientY-r.top)/r.height));layout()};
+mm.addEventListener('pointerdown',e=>{mm.setPointerCapture(e.pointerId);pan(e)});
+mm.addEventListener('pointermove',e=>{if(e.buttons)pan(e)});
+mm.addEventListener('keydown',e=>{const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!d)return;e.preventDefault();cx=Math.min(1,Math.max(0,cx+d[0]*zr[2]/3));cy=Math.min(1,Math.max(0,cy+d[1]*zr[3]/3));layout()});
+document.querySelectorAll('input[name=fmt]').forEach(r=>r.onchange=()=>{fmt=r.value;sync()});
+$('cmp').addEventListener('input',cmp);
+// drag (mouse or finger) anywhere on the picture to move the before/after line; vertical swipes still scroll
+const fr=$('frame');let drag=false;
+const cmpAt=e=>{const r=fr.getBoundingClientRect();$('cmp').value=Math.min(100,Math.max(0,(e.clientX-r.left)/r.width*100));cmp()};
+fr.addEventListener('pointerdown',e=>{if(e.button>0)return;drag=true;try{fr.setPointerCapture(e.pointerId)}catch(_){}cmpAt(e)});
+fr.addEventListener('pointermove',e=>{if(drag)cmpAt(e)});
+for(const t of['pointerup','pointercancel','lostpointercapture'])fr.addEventListener(t,()=>{drag=false});
+
+/* ---------- export ---------- */
+let dl=null;
+window.claude?.use?.('downloads').then(d=>{dl=d}).catch(()=>{});
+$('dclose').onclick=()=>$('dlg').close();
+$('save').onclick=async()=>{
+ if(!src.width)return;
+ const b=$('save'),label=b.innerHTML;b.disabled=true;b.textContent='書き出し中…';
+ await new Promise(r=>setTimeout(r,30));
+ try{
+  const f=maxOut(),W=Math.round(src.width*f),H=Math.round(src.height*f);
+  const c=procCanvas(src,W,H,s,f*ks(),{lev:lev()});
+  const type={jpg:'image/jpeg',png:'image/png',webp:'image/webp'}[fmt];
+  const blob=await new Promise(r=>c.toBlob(r,type,.93));
+  const base=($('name').textContent.replace(/\.[^.]+$/,'').replace(/[\\/:*?"<>|（）()]/g,'').trim()||'image').slice(0,60);
+  const fn=`${base}_clean.${fmt}`;
+  if(dl){try{await dl.save({filename:fn,data:blob});return}catch(e){if(e?.code==='declined'||e?.code==='rate_limited')return}}
+  if(!MOB){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=fn;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);return}
+  const file=new File([blob],fn,{type}),sh=$('dshare'),can=!!navigator.canShare?.({files:[file]});
+  sh.hidden=!can;$('dtxt').textContent=can?'下のボタンから写真に保存できます。画像を長押ししても保存できます。':'画像を長押しして保存してください。';
+  sh.onclick=()=>navigator.share({files:[file]}).catch(()=>{});
+  const im=$('dimg');if(im.src)URL.revokeObjectURL(im.src);im.src=URL.createObjectURL(blob);$('dlg').showModal();
+ }finally{b.disabled=false;b.innerHTML=label}
+};
+
+/* ---------- desktop app ---------- */
+// the app's own icon: an orange tile with a photo and a sparkle
+function appIcon(){
+ const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+ const rr=(x,y,w,h,r)=>{g.beginPath();g.roundRect(x,y,w,h,r)};
+ const bg=g.createLinearGradient(0,0,256,256);bg.addColorStop(0,'#ff7a4d');bg.addColorStop(1,'#e8432a');
+ rr(8,8,240,240,56);g.fillStyle=bg;g.fill();
+ rr(48,62,160,132,18);g.fillStyle='#141619';g.fill();
+ g.save();rr(48,62,160,132,18);g.clip();
+ g.fillStyle='#ffb199';g.beginPath();g.arc(160,104,16,0,7);g.fill();
+ g.fillStyle='#f1efe9';g.beginPath();g.moveTo(40,200);g.lineTo(98,122);g.lineTo(136,170);g.lineTo(160,146);g.lineTo(216,200);g.fill();
+ g.restore();
+ const star=(x,y,R)=>{g.beginPath();for(let i=0;i<8;i++){const a=i*Math.PI/4-Math.PI/2,r=i%2?R*.3:R;g.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r)}g.closePath();g.fill()};
+ g.fillStyle='#fff';star(200,62,34);star(62,198,16);
+ return c.toDataURL('image/png');
+}
+window.claude?.use?.('desktop').then(async d=>{
+ if(!d)return;
+ if(d.window){ // running as the installed app
+  d.app?.dock?.setIcon(appIcon()).catch(()=>{});
+  d.window.setOptions({width:1280,height:860,minWidth:380,minHeight:520,backgroundColor:'#141619'}).catch(()=>{});
+  return;
+ }
+ const b=$('inst');
+ const offer=st=>{
+  if(st==='opened'||st==='cancelled')return;
+  const open=st==='installed'&&d.install.open;
+  if(open||st==='available'){b.hidden=false;b.textContent=open?'アプリで開く':'アプリにする';b.onclick=()=>d.install[open?'open':'request']().then(offer,()=>{})}
+  else b.hidden=true;
+ };
+ offer(await d.install.state());
+}).catch(()=>{});
+
+/* ---------- offline (service worker) ---------- */
+async function offStat(){
+ const el=$('offl');if(!('caches' in window)||!navigator.serviceWorker?.controller){el.textContent='';return}
+ const has=async f=>!!(await caches.match('./models/'+f));
+ const core=await has('esrgan-slim-x4.json')&&await has('esrgan-medium-x4.json');
+ const t2=await has('esrgan-thick-x2.p5.json'),t4=await has('esrgan-thick-x4.p5.json');
+ if(!core){el.textContent='オフラインで使う準備をしています…';setTimeout(offStat,3000);return}
+ el.textContent='オフラインでも使えます（標準・高画質'+(t2&&t4?'・最高画質':t2?'・最高画質の2倍':t4?'・最高画質の4倍':'')+'）。'+(t2&&t4?'':'最高画質は、ネットにつながっているときに一度使うと、オフラインでも使えるようになります。');
+}
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
+ navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>setTimeout(offStat,500)).catch(()=>{});
+ navigator.serviceWorker.addEventListener('controllerchange',()=>offStat());
+}
+
+/* ---------- boot ---------- */
+const lo=new ResizeObserver(()=>layout());lo.observe(st);
+function start(d){
+ if(d&&d.s){s={...D,...d.s};fmt=d.fmt||'jpg';mdl=MODELS[d.mdl]?d.mdl:'slim'}else s={...D,...PRE[0][1]};
+ hist=[{...D},{...s}];hi=1;
+ sync();cmp();setSrc(sample(),'サンプル画像（暗く青かぶり・ざらつきあり）');
+}
+window.claude?.hot?.snapshot?.(()=>({s,fmt,mdl}));
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>

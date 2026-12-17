@@ -1,0 +1,32 @@
+{
+ "name": "画像クリーナー",
+ "short_name": "画像クリーナー",
+ "lang": "ja",
+ "description": "写真や画像を端末の中だけできれいにするアプリ。AI高画質化、ノイズ除去、色補正。オフラインでも使えます。",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "any",
+ "background_color": "#141619",
+ "theme_color": "#141619",
+ "icons": [
+  {
+   "src": "./icons/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "./icons/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "./icons/maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
